@@ -145,11 +145,19 @@ class JWT
         if (empty($header->alg)) {
             throw new UnexpectedValueException('Empty algorithm');
         }
+        if (!\is_string($header->alg)) {
+            throw new UnexpectedValueException('Algorithm must be a string');
+        }
         if (empty(static::$supported_algs[$header->alg])) {
             throw new UnexpectedValueException('Algorithm not supported');
         }
 
-        $key = self::getKey($keyOrKeyArray, property_exists($header, 'kid') ? $header->kid : null);
+        $kid = property_exists($header, 'kid') ? $header->kid : null;
+        if ($kid !== null && !\is_scalar($kid)) {
+            throw new UnexpectedValueException('"kid" must be a scalar');
+        }
+
+        $key = self::getKey($keyOrKeyArray, $kid !== null ? (string) $kid : null);
 
         // Check the algorithm
         if (!self::constantTimeEquals($key->getAlgorithm(), $header->alg)) {

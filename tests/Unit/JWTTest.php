@@ -415,6 +415,51 @@ class JWTTest extends TestCase
         JWT::decode($msg, new Key($this->hmacKey->getKeyMaterial(), ''));
     }
 
+    /**
+     * @dataProvider provideNonScalarHeaderValues
+     */
+    public function testNonScalarAlgHeaderThrowsUnexpectedValueException($alg)
+    {
+        $token = $this->tokenWithHeader(['typ' => 'JWT', 'alg' => $alg]);
+        $this->expectException(UnexpectedValueException::class);
+        JWT::decode($token, new Key($this->hmacKey->getKeyMaterial(), 'HS256'));
+    }
+
+    /**
+     * @dataProvider provideNonScalarHeaderValues
+     */
+    public function testNonScalarKidHeaderThrowsUnexpectedValueException($kid)
+    {
+        $token = $this->tokenWithHeader(['typ' => 'JWT', 'alg' => 'HS256', 'kid' => $kid]);
+        $this->expectException(UnexpectedValueException::class);
+        JWT::decode($token, ['a' => new Key($this->hmacKey->getKeyMaterial(), 'HS256')]);
+    }
+
+    public function testNumericKidHeaderIsCoercedToString()
+    {
+        $key = $this->hmacKey->getKeyMaterial();
+        $token = JWT::encode(['message' => 'abc'], $key, 'HS256', null, ['kid' => 123]);
+        $decoded = JWT::decode($token, ['123' => new Key($key, 'HS256')]);
+        $this->assertSame('abc', $decoded->message);
+    }
+
+    public function provideNonScalarHeaderValues()
+    {
+        return [
+            'array' => [['HS256']],
+            'object' => [new stdClass()],
+            'nested' => [['a' => ['b']]],
+        ];
+    }
+
+    private function tokenWithHeader(array $header)
+    {
+        $encode = function ($data) {
+            return JWT::urlsafeB64Encode(JWT::jsonEncode($data));
+        };
+        return $encode($header) . '.' . $encode(['message' => 'abc']) . '.' . JWT::urlsafeB64Encode('sig');
+    }
+
     public function testAdditionalHeaders()
     {
         $msg = JWT::encode(
