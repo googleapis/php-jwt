@@ -32,6 +32,54 @@ class JWTTest extends TestCase
         JWT::encode(['message' => pack('c', 128)], $this->hmacKey->getKeyMaterial(), 'HS256');
     }
 
+    /**
+     * @dataProvider provideEcdsaWrongSizeSignature
+     */
+    public function testEcdsaSignatureOfWrongSizeIsRejected(
+        string $privKeyFile,
+        string $pubKeyFile,
+        string $alg,
+        int $sigLen,
+        string $variant
+    ) {
+        $privKey = file_get_contents(__DIR__ . '/data/' . $privKeyFile);
+        $pubKey = file_get_contents(__DIR__ . '/data/' . $pubKeyFile);
+        $jwt = JWT::encode(['sub' => 'x'], $privKey, $alg);
+        [$h, $p, $s] = explode('.', $jwt);
+        $raw = JWT::urlsafeB64Decode($s);
+        $this->assertSame($sigLen, strlen($raw));
+        $this->assertEquals('x', JWT::decode($jwt, new Key($pubKey, $alg))->sub);
+
+        $half = intdiv($sigLen, 2);
+        $r = substr($raw, 0, $half);
+        $s2 = substr($raw, $half);
+        switch ($variant) {
+            case 'padded':
+                $bad = "\0" . $r . "\0" . $s2;
+                break;
+            case 'trailing':
+                $bad = $raw . "\0";
+                break;
+            case 'truncated':
+                $bad = substr($raw, 0, -1);
+                break;
+            default:
+                $bad = '';
+        }
+        $this->expectException(SignatureInvalidException::class);
+        JWT::decode("$h.$p." . JWT::urlsafeB64Encode($bad), new Key($pubKey, $alg));
+    }
+
+    public static function provideEcdsaWrongSizeSignature()
+    {
+        $cases = [];
+        foreach (['padded', 'trailing', 'truncated', 'empty'] as $variant) {
+            $cases["ES256 $variant"] = ['ecdsa-private.pem', 'ecdsa-public.pem', 'ES256', 64, $variant];
+            $cases["ES384 $variant"] = ['ecdsa384-private.pem', 'ecdsa384-public.pem', 'ES384', 96, $variant];
+        }
+        return $cases;
+    }
+
     public function testInvalidKeyOpensslSignFail()
     {
         $this->expectException(DomainException::class);
@@ -896,7 +944,7 @@ class JWTTest extends TestCase
 
         $payload = ['message' => 'abc'];
 
-        $validEcKeyBytes = file_get_contents(__DIR__ . '/data/ecdsa384-private.pem');
+        $validEcKeyBytes = file_get_contents(__DIR__ . '/data/ecdsa-private.pem');
         $encoded = JWT::encode($payload, $validEcKeyBytes, 'ES256');
 
         $tooShortEcKey = file_get_contents(__DIR__ . '/data/ecdsa192-public.pem');
