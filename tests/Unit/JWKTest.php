@@ -38,6 +38,26 @@ class JWKTest extends TestCase
         $keys = JWK::parseKeySet(['keys' => [$badJwk]]);
     }
 
+    public function testUnknownKeyTypeWithoutAlgorithmIsIgnored()
+    {
+        $jwkSet = json_decode(file_get_contents(__DIR__ . '/data/rsa-jwkset.json'), true);
+        $expected = array_keys(JWK::parseKeySet($jwkSet));
+        $unknown = ['kty' => 'https://example.com/future', 'kid' => 'future'];
+        array_unshift($jwkSet['keys'], $unknown);
+        $jwkSet['keys'][] = $unknown;
+
+        $this->assertSame($expected, array_keys(JWK::parseKeySet($jwkSet)));
+        $this->assertNull(JWK::parseKey($unknown));
+    }
+
+    public function testOnlyUnknownKeyTypeWithoutAlgorithmIsRejected()
+    {
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessage('No supported algorithms found in JWK Set');
+
+        JWK::parseKeySet(['keys' => [['kty' => 'https://example.com/future']]]);
+    }
+
     public function testParsePrivateKey()
     {
         $this->expectException(UnexpectedValueException::class);

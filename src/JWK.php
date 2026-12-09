@@ -112,6 +112,11 @@ class JWK
             throw new UnexpectedValueException('JWK must contain a "kty" parameter');
         }
 
+        // Ignore unknown key types before interpreting their optional members (RFC 7517 section 5).
+        if (!\in_array($jwk['kty'], ['RSA', 'EC', 'OKP', 'oct'], true)) {
+            return null;
+        }
+
         if (!isset($jwk['alg'])) {
             if (\is_null($defaultAlg)) {
                 // The "alg" parameter is optional in a KTY, but an algorithm is required
